@@ -167,8 +167,9 @@ function tabShape() {
 // 日付・イベント名・スペースの字間を調整して、左右の端を揃える
 function justifyHeader() {
   const sh = $('#sheet');
-  const els = ['.sh-date', '.sh-event', '.sh-space'].map(s => $(s, sh)).filter(el => el && !el.querySelector('img'));
-  for (const el of els) Object.assign(el.style, { letterSpacing: '', width: '', textAlign: '', whiteSpace: '', marginLeft: '' });
+  const all = ['.sh-date', '.sh-event', '.sh-space'].map(s => $(s, sh)).filter(el => el && !el.querySelector('img'));
+  for (const el of all) Object.assign(el.style, { letterSpacing: '', width: '', textAlign: '', whiteSpace: '', marginLeft: '' });
+  const els = all.filter(el => !el.textContent.includes('\n'));   // 改行した欄は字間を変えない（行ごとに幅が違うため）
   if (state.headAlign === 'none' || els.length < 2) return;
   // 文字の「インク」の幅を測る（大きい数字は字形の左右に余白があるので、送り幅ではなく実際の線の端で揃える）
   const ctx = (justifyHeader.ctx ??= document.createElement('canvas').getContext('2d'));
@@ -184,24 +185,27 @@ function justifyHeader() {
     const n = [...el.textContent].length;
     // 字間を広げると最後の文字が (n-1) 回分右へずれる → インクの右端が target に来るように字間を決める
     if (n >= 2) el.style.letterSpacing = (target - ink[i].width) / (n - 1) + 'px';
-    el.style.whiteSpace = 'nowrap';
+    el.style.whiteSpace = 'pre';
     el.style.textAlign = 'left';
     el.style.width = target + 'px';
     el.style.marginLeft = -ink[i].left + 'px';  // 左の字形余白を打ち消してインクの左端を揃える
   });
 }
 
-// 1行の文字要素について、要素の上端から見たインク（実際に線がある部分）の上端・下端を返す（単位: 拡大縮小前のpx）
+// 文字要素について、要素の上端から見たインク（実際に線がある部分）の上端・下端を返す（単位: 拡大縮小前のpx）
+// 改行した文字は、上端を1行目・下端を最後の行で測る
 function inkBox(el) {
   const ctx = (inkBox.ctx ??= document.createElement('canvas').getContext('2d'));
   const cs = getComputedStyle(el);
   ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  const m = ctx.measureText(el.textContent);
+  const lines = el.textContent.split('\n');
+  const m = ctx.measureText(lines[0]), mLast = ctx.measureText(lines[lines.length - 1]);
   const fs = parseFloat(cs.fontSize);
   const lh = cs.lineHeight === 'normal' ? m.fontBoundingBoxAscent + m.fontBoundingBoxDescent : parseFloat(cs.lineHeight);
   // 行ボックスの中でのベースライン位置（行の余白は上下に半分ずつ）
   const baseline = parseFloat(cs.paddingTop) + (lh - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent;
-  return { top: baseline - m.actualBoundingBoxAscent, bottom: baseline + m.actualBoundingBoxDescent, inkPerPx: (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) / fs };
+  const top = baseline - m.actualBoundingBoxAscent, bottom = baseline + lh * (lines.length - 1) + mLast.actualBoundingBoxDescent;
+  return { top, bottom, inkPerPx: (bottom - top) / fs };
 }
 
 // サークル名の高さを「日付の上端〜スペースの下端」に合わせる
@@ -244,7 +248,7 @@ function fitCircleToBlock(sh, circle) {
 function placeCircleCorner(sh, circle, img, t) {
   const head = $('.sh', sh);
   const k = sh.getBoundingClientRect().height / sh.offsetHeight || 1;
-  Object.assign(circle.style, { position: 'absolute', top: '0px', right: '0px', left: 'auto', marginLeft: '0', marginRight: '0', flex: 'none', whiteSpace: 'nowrap', textAlign: 'right' });
+  Object.assign(circle.style, { position: 'absolute', top: '0px', right: '0px', left: 'auto', marginLeft: '0', marginRight: '0', flex: 'none', whiteSpace: 'pre', textAlign: 'right' });
   const textEl = t && t.style.display === 'inline-block' ? t : circle;
   const sr = sh.getBoundingClientRect(), cr = circle.getBoundingClientRect();
   const inkTop = img ? img.getBoundingClientRect().top / k : textEl.getBoundingClientRect().top / k + inkBox(textEl).top;
@@ -269,10 +273,10 @@ function squeezeCircle(circle, t) {
   if (!t || sx >= 1) return;
   // 元の揃え方向（テーマやCSSの text-align）を覚えておき、入れ物ごとその方向に寄せる
   const align = getComputedStyle(circle).textAlign;
-  Object.assign(t.style, { display: 'inline-block', whiteSpace: 'nowrap', transform: `scaleX(${sx})`, transformOrigin: '0 0' });
+  Object.assign(t.style, { display: 'inline-block', whiteSpace: 'pre', transform: `scaleX(${sx})`, transformOrigin: '0 0' });
   circle.style.width = t.offsetWidth * sx + 'px';   // offsetWidth は縮める前の幅
   circle.style.flex = 'none';                         // 付箋ヘッダー(flex)の中で幅が引き伸ばされないように
-  circle.style.whiteSpace = 'nowrap';
+  circle.style.whiteSpace = 'pre';
   circle.style.textAlign = 'left';                    // 入れ物＝縮めた幅なので、中は左から詰める
   const m = { right: 'end', end: 'end', center: 'center' }[align] || 'start';
   circle.style.justifySelf = m;                       // grid の中で寄せる
@@ -296,10 +300,12 @@ function fitCircleHeight(sh, circle, img) {
     img.style.height = H + 'px';
     circle.style.lineHeight = '0';
   } else {
-    circle.style.whiteSpace = 'nowrap';
+    circle.style.whiteSpace = 'pre';
     const tt = $('.sh-circle-t', circle);
-    if (tt) tt.style.whiteSpace = 'nowrap';   // 中の span は pre-wrap なので、こちらも止めないと折り返してしまう
+    if (tt) tt.style.whiteSpace = 'pre';   // 中の span は pre-wrap なので、こちらも止めないと折り返してしまう（改行は残す）
+    const multi = circle.textContent.includes('\n');
     circle.style.fontSize = '100px';
+    if (multi) circle.style.lineHeight = '1.1';   // 改行したときは、1行目の上端〜最後の行の下端が揃えたい高さになるように（行間は文字の大きさに比例）
     let fs = H / inkBox(circle).inkPerPx;
     circle.style.fontSize = fs + 'px';
     // 横に入りきらない場合は、入る大きさまで小さくする（左の日付〜スペースを押しつぶさないため）
@@ -309,7 +315,7 @@ function fitCircleHeight(sh, circle, img) {
     const t = $('.sh-circle-t', circle);
     const w = (t || circle).getBoundingClientRect().width / k * ((+state.circleSX || 100) / 100);
     if (avail > 0 && w > avail) { fs *= avail / w; circle.style.fontSize = fs + 'px'; }
-    circle.style.lineHeight = H + 'px';   // 行の高さを揃えたい高さぴったりにして、ヘッダーの行が広がらないようにする
+    if (!multi) circle.style.lineHeight = H + 'px';   // 行の高さを揃えたい高さぴったりにして、ヘッダーの行が広がらないようにする
   }
   return bottom;   // 合わせたい下端の位置
 }

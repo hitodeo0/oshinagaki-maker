@@ -49,7 +49,7 @@ function itemCard(it, n, open, ctxCols = state.cols, inGrp = false) {
   if (it.type === 'grp') return head + sec('見出し', BLANK_HINT + `
       <div class="row">
         <label class="f">見出し<textarea data-ik="text" rows="1" class="ta1" placeholder="新刊 / 既刊 / NEW / OLD">${esc(it.text)}</textarea></label>
-        <label class="f">サブ文字<input type="text" data-ik="sub" value="${esc(it.sub)}" placeholder="残部少！ など"></label>
+        <label class="f">サブ文字<textarea data-ik="sub" rows="1" class="ta1" placeholder="残部少！ など">${esc(it.sub)}</textarea></label>
       </div>
       <div class="row">
         <label class="f">見出しの形<select data-ik="badgeShape">${opts([['none','文字だけ'],['rect','長方形'],['round','角丸'],['circle','正円']], grpShape(it).shape)}</select></label>
